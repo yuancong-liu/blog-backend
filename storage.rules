@@ -1,0 +1,43 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isEditor() {
+      return isAuthenticated() && 
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'editor'];
+    }
+    
+    function isValidImage() {
+      return request.resource.contentType.matches('image/.*') &&
+             request.resource.size < 10 * 1024 * 1024; // 10MB
+    }
+
+    // Posts images
+    match /posts/{postId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isEditor() && isValidImage();
+      allow delete: if isEditor();
+    }
+
+    // General uploads
+    match /uploads/{allPaths=**} {
+      allow read: if true;
+      allow write: if isEditor() && isValidImage();
+      allow delete: if isEditor();
+    }
+
+    // User avatars
+    match /avatars/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isAuthenticated() && 
+                     request.auth.uid == userId && 
+                     isValidImage() &&
+                     request.resource.size < 2 * 1024 * 1024; // 2MB for avatars
+      allow delete: if isAuthenticated() && request.auth.uid == userId;
+    }
+  }
+}

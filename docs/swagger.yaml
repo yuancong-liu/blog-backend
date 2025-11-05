@@ -1,0 +1,846 @@
+openapi: 3.0.0
+info:
+  title: Blog Backend API
+  description: A modern blog backend API with MDX support, image management, and Firebase integration
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: api@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+  - url: https://your-firebase-functions.cloudfunctions.net/api
+    description: Production server
+
+tags:
+  - name: Posts
+    description: Blog post operations
+  - name: Images
+    description: Image management operations
+  - name: MDX
+    description: MDX processing operations
+  - name: Search
+    description: Search operations
+  - name: Health
+    description: Health check operations
+
+paths:
+  # Posts endpoints
+  /api/blog/posts:
+    get:
+      tags:
+        - Posts
+      summary: Get all posts
+      description: Retrieve a paginated list of blog posts with optional filtering
+      parameters:
+        - name: page
+          in: query
+          description: Page number
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Posts per page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: category
+          in: query
+          description: Filter by category
+          required: false
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: Filter by tag
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Filter by status
+          required: false
+          schema:
+            type: string
+            enum: [draft, published, archived]
+            default: published
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags:
+        - Posts
+      summary: Create new post
+      description: Create a new blog post with MDX content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePost'
+      responses:
+        '201':
+          description: Post created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/blog/posts/{slug}:
+    get:
+      tags:
+        - Posts
+      summary: Get single post by slug
+      description: Retrieve a single blog post by its slug identifier
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Post slug
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '404':
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/blog/posts/{id}:
+    put:
+      tags:
+        - Posts
+      summary: Update post
+      description: Update an existing blog post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Post ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePost'
+      responses:
+        '200':
+          description: Post updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags:
+        - Posts
+      summary: Delete post
+      description: Delete a blog post and its associated images
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Post ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Post deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/blog/posts/{slug}/related:
+    get:
+      tags:
+        - Posts
+      summary: Get related posts
+      description: Get posts related to the specified post by tags and categories
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Post slug
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  posts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Post'
+        '404':
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Images endpoints
+  /api/blog/images/upload:
+    post:
+      tags:
+        - Images
+      summary: Upload single image
+      description: Upload and optimize a single image
+      parameters:
+        - name: postId
+          in: query
+          description: Associated post ID
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Image file to upload
+      responses:
+        '200':
+          description: Image uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageAsset'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/blog/images/batch:
+    post:
+      tags:
+        - Images
+      summary: Upload multiple images
+      description: Upload and optimize multiple images
+      parameters:
+        - name: postId
+          in: query
+          description: Associated post ID
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Images uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  images:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ImageAsset'
+
+  /api/blog/images/{postId}:
+    get:
+      tags:
+        - Images
+      summary: Get images by post
+      description: Retrieve all images associated with a specific post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          description: Post ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  images:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ImageAsset'
+
+  /api/blog/images/{id}:
+    delete:
+      tags:
+        - Images
+      summary: Delete image
+      description: Delete an image and all its variants
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Image ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Image not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # MDX endpoints
+  /api/blog/mdx/preview:
+    post:
+      tags:
+        - MDX
+      summary: Preview MDX content
+      description: Compile and preview MDX content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MDXPreview'
+      responses:
+        '200':
+          description: MDX compiled successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  frontmatter:
+                    type: object
+                  compiled:
+                    type: string
+                  metadata:
+                    $ref: '#/components/schemas/MDXMetadata'
+        '400':
+          description: MDX compilation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/blog/mdx/validate:
+    post:
+      tags:
+        - MDX
+      summary: Validate MDX content
+      description: Validate MDX syntax without compilation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MDXPreview'
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MDXValidationResponse'
+
+  /api/blog/mdx/metadata:
+    post:
+      tags:
+        - MDX
+      summary: Extract MDX metadata
+      description: Extract metadata from MDX content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MDXPreview'
+      responses:
+        '200':
+          description: Metadata extracted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  frontmatter:
+                    type: object
+                  metadata:
+                    $ref: '#/components/schemas/MDXMetadata'
+                  images:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: Failed to extract metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Search endpoints
+  /api/blog/search:
+    get:
+      tags:
+        - Search
+      summary: Search posts
+      description: Search for posts by title, excerpt, or tags
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search query
+          schema:
+            type: string
+            minLength: 2
+        - name: limit
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+
+  # Health endpoints
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Check if the API is healthy
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+
+components:
+  schemas:
+    Post:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique post identifier
+        title:
+          type: string
+          description: Post title
+        slug:
+          type: string
+          description: URL-friendly identifier
+        content:
+          type: string
+          description: MDX content
+        excerpt:
+          type: string
+          description: Post excerpt
+        coverImage:
+          type: string
+          description: Cover image URL
+        author:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            avatar:
+              type: string
+          required: [id, name]
+        categories:
+          type: array
+          items:
+            type: string
+          description: Post categories
+        tags:
+          type: array
+          items:
+            type: string
+          description: Post tags
+        status:
+          type: string
+          enum: [draft, published, archived]
+          description: Post status
+        viewCount:
+          type: number
+          description: View count
+        likeCount:
+          type: number
+          description: Like count
+        commentCount:
+          type: number
+          description: Comment count
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+      required: [id, title, slug, content, status]
+
+    CreatePost:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Post title
+        slug:
+          type: string
+          description: URL-friendly identifier
+        content:
+          type: string
+          description: MDX content
+        categories:
+          type: array
+          items:
+            type: string
+          description: Post categories
+        tags:
+          type: array
+          items:
+            type: string
+          description: Post tags
+        status:
+          type: string
+          enum: [draft, published]
+          default: draft
+          description: Post status
+        coverImage:
+          type: string
+          description: Cover image URL
+        seo:
+          type: object
+          properties:
+            title:
+              type: string
+            description:
+              type: string
+            keywords:
+              type: array
+              items:
+                type: string
+      required: [title, slug, content]
+
+    UpdatePost:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Post title
+        content:
+          type: string
+          description: MDX content
+        categories:
+          type: array
+          items:
+            type: string
+          description: Post categories
+        tags:
+          type: array
+          items:
+            type: string
+          description: Post tags
+        status:
+          type: string
+          enum: [draft, published, archived]
+          description: Post status
+        coverImage:
+          type: string
+          description: Cover image URL
+        seo:
+          type: object
+          properties:
+            title:
+              type: string
+            description:
+              type: string
+            keywords:
+              type: array
+              items:
+                type: string
+
+    ImageAsset:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique image identifier
+        originalUrl:
+          type: string
+          description: Original image URL
+        thumbnailUrl:
+          type: string
+          description: Thumbnail URL
+        mediumUrl:
+          type: string
+          description: Medium size URL
+        largeUrl:
+          type: string
+          description: Large size URL
+        width:
+          type: number
+          description: Image width
+        height:
+          type: number
+          description: Image height
+        size:
+          type: number
+          description: File size in bytes
+        mimeType:
+          type: string
+          description: MIME type
+        caption:
+          type: string
+          description: Image caption
+        alt:
+          type: string
+          description: Alt text
+        uploadedAt:
+          type: string
+          format: date-time
+      required: [id, originalUrl, size, mimeType]
+
+    MDXPreview:
+      type: object
+      properties:
+        content:
+          type: string
+          description: MDX content to preview
+          example: "# Hello World\n\nThis is **markdown** with MDX!"
+      required: [content]
+
+    MDXValidationResponse:
+      type: object
+      properties:
+        valid:
+          type: boolean
+          description: Whether MDX is valid
+        error:
+          type: string
+          description: Error message if invalid
+      required: [valid]
+
+    MDXMetadata:
+      type: object
+      properties:
+        wordCount:
+          type: number
+          description: Word count
+        readingTime:
+          type: number
+          description: Estimated reading time in minutes
+        hasCode:
+          type: boolean
+          description: Whether content contains code blocks
+        codeLanguages:
+          type: array
+          items:
+            type: string
+          description: Programming languages used in code blocks
+        excerpt:
+          type: string
+          description: Auto-generated excerpt
+
+    PostListResponse:
+      type: object
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+        pagination:
+          type: object
+          properties:
+            page:
+              type: number
+            limit:
+              type: number
+            total:
+              type: number
+            pages:
+              type: number
+          required: [page, limit, total, pages]
+      required: [posts, pagination]
+
+    SearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+              title:
+                type: string
+              excerpt:
+                type: string
+              slug:
+                type: string
+        query:
+          type: string
+      required: [results, query]
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        statusCode:
+          type: number
+          description: HTTP status code
+      required: [error]
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+      required: [success]
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Enter JWT token with Bearer prefix

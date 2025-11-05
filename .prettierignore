@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.env.*
+*.log
+*.lock
+bun.lockb
+firebase.json
+firestore.indexes.json
+.git
+.firebase
+coverage
+.next
+.cache
